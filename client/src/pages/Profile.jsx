@@ -223,7 +223,7 @@ export default function Profile() {
           <div className="profile-summary-copy">
             <strong>{user?.name}</strong>
             <span>{user?.email}</span>
-            <small>{user?.role === 'admin' ? 'Администратор' : user?.role === 'editor' ? 'Редактор' : 'Читатель'}</small>
+            <small>{user?.role === 'admin' ? 'Администратор' : user?.role === 'editor' ? 'Редактор' : user?.role === 'moderator' ? 'Модератор' : 'Читатель'}</small>
           </div>
         </div>
       </div>
@@ -290,7 +290,7 @@ export default function Profile() {
               </div>
               <div>
                 <dt>Роль</dt>
-                <dd>{user?.role === 'admin' ? 'Администратор' : user?.role === 'editor' ? 'Редактор' : 'Пользователь'}</dd>
+                <dd>{user?.role === 'admin' ? 'Администратор' : user?.role === 'editor' ? 'Редактор' : user?.role === 'moderator' ? 'Модератор' : 'Пользователь'}</dd>
               </div>
               <div>
                 <dt>Статус аккаунта</dt>

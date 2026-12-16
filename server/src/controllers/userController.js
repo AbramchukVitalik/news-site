@@ -162,7 +162,7 @@ export async function history(req, res) {
 
 export async function adminUsers(req, res) {
   const items = await User.find()
-    .select('name email role status createdAt')
+    .select('name email avatar role status createdAt')
     .sort({ createdAt: -1 })
     .limit(300)
     .lean();
@@ -170,9 +170,46 @@ export async function adminUsers(req, res) {
   res.json({ items });
 }
 
+export async function adminUserDetails(req, res) {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(404).json({ message: 'Пользователь не найден' });
+  }
+
+  const profile = await User.findById(req.params.id)
+    .select('name email avatar role status createdAt')
+    .lean();
+
+  if (!profile) {
+    return res.status(404).json({ message: 'Пользователь не найден' });
+  }
+
+  const [publishedNewsCount, totalCommentsCount, visibleCommentsCount, recentNews] = await Promise.all([
+    News.countDocuments({ authorId: profile._id, status: 'published' }),
+    Comment.countDocuments({ userId: profile._id }),
+    Comment.countDocuments({ userId: profile._id, status: 'visible' }),
+    News.find({ authorId: profile._id, status: 'published' })
+      .select('title slug preview image views publishedAt categoryId')
+      .populate('categoryId', 'name slug')
+      .populate('authorId', 'name avatar')
+      .sort({ publishedAt: -1, createdAt: -1 })
+      .limit(6)
+      .lean()
+  ]);
+
+  res.json({
+    user: {
+      ...profile,
+      publishedNewsCount,
+      totalCommentsCount,
+      visibleCommentsCount
+    },
+    recentNews
+  });
+}
+
 export async function updateUser(req, res) {
   const { role, status } = req.body;
-  const allowedRoles = ['user', 'editor', 'admin'];
+  const allowedRoles = ['user', 'editor', 'moderator', 'admin'];
 
   if (role && !allowedRoles.includes(role)) {
     return res.status(400).json({ message: 'Некорректная роль' });

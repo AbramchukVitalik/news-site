@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Navigate } from 'react-router-dom';
-import { Activity, Eye, MessageCircle, Newspaper, Search, UserPlus, Users, X } from 'lucide-react';
+import { Link, Navigate } from 'react-router-dom';
+import { Activity, Eye, MessageCircle, Newspaper, Search, UserPlus, Users, X, ArrowUpRight, CalendarDays, ExternalLink, Image as ImageIcon } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import UserAvatar from '../components/UserAvatar';
 
 const emptyForm = {
   title: '',
@@ -15,12 +16,22 @@ const emptyForm = {
 
 const adminTabs = [['news', 'Новости'], ['create', 'Создать новость'], ['categories', 'Категории'], ['users', 'Пользователи'], ['comments', 'Комментарии']];
 
+const roleLabels = {
+  user: 'Пользователь',
+  editor: 'Редактор',
+  moderator: 'Модератор',
+  admin: 'Администратор'
+};
+
 export default function Admin() {
   const {
     user
   } = useAuth();
   const isAdmin = user?.role === 'admin';
-  const [tab, setTab] = useState('news');
+  const isModerator = user?.role === 'moderator';
+  const canManageNews = ['admin', 'editor'].includes(user?.role);
+  const canModerateComments = ['admin', 'moderator'].includes(user?.role);
+  const [tab, setTab] = useState(() => user?.role === 'moderator' ? 'comments' : 'news');
   const [stats, setStats] = useState({});
   const [news, setNews] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -34,21 +45,43 @@ export default function Admin() {
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState(null);
   async function load() {
-    const requests = [api.get('/news/admin/all'), api.get('/categories')];
-    if (isAdmin) {
-      requests.push(api.get('/admin/stats'), api.get('/users/admin/all'), api.get('/comments/admin/all'));
+    const requests = [];
+    const slots = {};
+
+    if (canManageNews) {
+      slots.news = requests.length;
+      requests.push(api.get('/news/admin/all'));
+      slots.categories = requests.length;
+      requests.push(api.get('/categories'));
     }
+
+    if (isAdmin) {
+      slots.stats = requests.length;
+      requests.push(api.get('/admin/stats'));
+      slots.users = requests.length;
+      requests.push(api.get('/users/admin/all'));
+    }
+
+    if (canModerateComments) {
+      slots.comments = requests.length;
+      requests.push(api.get('/comments/admin/all'));
+    }
+
     const results = await Promise.all(requests);
-    setNews(results[0].data.items || []);
-    setCategories(results[1].data.items || []);
-    if (isAdmin) {
-      setStats(results[2].data);
-      setUsers(results[3].data.items || []);
-      setComments(results[4].data.items || []);
-    }
+
+    if (slots.news !== undefined) setNews(results[slots.news].data.items || []);
+    if (slots.categories !== undefined) setCategories(results[slots.categories].data.items || []);
+    if (slots.stats !== undefined) setStats(results[slots.stats].data);
+    if (slots.users !== undefined) setUsers(results[slots.users].data.items || []);
+    if (slots.comments !== undefined) setComments(results[slots.comments].data.items || []);
   }
+
   useEffect(() => {
-    if (user && ['admin', 'editor'].includes(user.role)) {
+    if (isModerator) setTab('comments');
+  }, [isModerator]);
+
+  useEffect(() => {
+    if (user && ['admin', 'editor', 'moderator'].includes(user.role)) {
       load().catch(error => {
         setMessage(error.response?.data?.message || 'Не удалось загрузить данные');
       });
@@ -72,11 +105,11 @@ export default function Admin() {
   const filteredComments = useMemo(() => {
     const value = search.trim().toLowerCase();
     return comments.filter(item => {
-      const matchesSearch = !value || [item.text, item.userId?.name, item.userId?.email, item.newsId?.title].some(field => String(field || '').toLowerCase().includes(value));
+      const matchesSearch = !value || [item.text, item.userId?.name, item.newsId?.title].some(field => String(field || '').toLowerCase().includes(value));
       return matchesSearch && (commentStatus === 'all' || item.status === commentStatus);
     });
   }, [comments, search, commentStatus]);
-  if (!user || !['admin', 'editor'].includes(user.role)) {
+  if (!user || !['admin', 'editor', 'moderator'].includes(user.role)) {
     return <Navigate to="/" replace />;
   }
   function changeTab(nextTab) {
@@ -173,9 +206,9 @@ export default function Admin() {
   return <main className="container admin-page">
       <div className="admin-title">
         <div>
-          <span className="eyebrow">{isAdmin ? 'УПРАВЛЕНИЕ ПОРТАЛОМ' : 'РЕДАКЦИЯ'}</span>
-          <h1>{isAdmin ? 'Панель администратора' : 'Панель редактора'}</h1>
-          {!isAdmin && <p>Управление публикациями без доступа к пользователям и настройкам.</p>}
+          <span className="eyebrow">{isAdmin ? 'УПРАВЛЕНИЕ ПОРТАЛОМ' : isModerator ? 'МОДЕРАЦИЯ' : 'РЕДАКЦИЯ'}</span>
+          <h1>{isAdmin ? 'Панель администратора' : isModerator ? 'Панель модератора' : 'Панель редактора'}</h1>
+          {!isAdmin && <p>{isModerator ? 'Проверка комментариев, скрытие, восстановление и удаление нарушающих правила сообщений.' : 'Управление публикациями без доступа к пользователям и настройкам.'}</p>}
         </div>
         <button className="secondary-button" onClick={() => load()}>
           Обновить данные
@@ -244,7 +277,7 @@ export default function Admin() {
         </>}
 
       <div className="admin-tabs">
-        {adminTabs.filter(([key]) => isAdmin || ['news', 'create'].includes(key)).map(([key, label]) => <button className={tab === key ? 'active' : ''} onClick={() => changeTab(key)} key={key}>
+        {adminTabs.filter(([key]) => isAdmin || (isModerator ? key === 'comments' : ['news', 'create'].includes(key))).map(([key, label]) => <button className={tab === key ? 'active' : ''} onClick={() => changeTab(key)} key={key}>
               {label}
             </button>)}
       </div>
@@ -270,6 +303,7 @@ export default function Admin() {
               <option value="all">Все роли</option>
               <option value="user">Пользователи</option>
               <option value="editor">Редакторы</option>
+              <option value="moderator">Модераторы</option>
               <option value="admin">Администраторы</option>
             </select>}
 
@@ -280,15 +314,63 @@ export default function Admin() {
             </select>}
         </div>}
 
-      {tab === 'news' && <div className="admin-table">
-          {filteredNews.map(item => <div className="admin-row" key={item._id}>
-              <div>
-                <strong>{item.title}</strong>
-                <small>
-                  {item.status} · {item.views} просмотров · {item.categoryId?.name || 'Без категории'}
-                </small>
+      {tab === 'news' && canManageNews && <div className="admin-table admin-news-table">
+          {filteredNews.map(item => <article className="admin-news-row" key={item._id}>
+              <div className="admin-news-image-wrap">
+                {item.status === 'published' && item.slug ? (
+                  <Link to={`/news/${item.slug}`} className="admin-news-image" title="Открыть статью">
+                    {item.image ? <img src={item.image} alt={item.title} /> : <span><ImageIcon size={24} /></span>}
+                  </Link>
+                ) : (
+                  <div className="admin-news-image is-draft">
+                    {item.image ? <img src={item.image} alt={item.title} /> : <span><ImageIcon size={24} /></span>}
+                  </div>
+                )}
               </div>
-              <div className="row-actions">
+
+              <div className="admin-news-main">
+                <div className="admin-news-heading">
+                  {item.status === 'published' && item.slug ? (
+                    <Link className="admin-news-title" to={`/news/${item.slug}`} title="Открыть опубликованную статью">
+                      {item.title}
+                      <ExternalLink size={14} />
+                    </Link>
+                  ) : (
+                    <strong className="admin-news-title-text">{item.title}</strong>
+                  )}
+                  <span className={`admin-news-status ${item.status === 'published' ? 'is-published' : 'is-draft'}`}>
+                    {item.status === 'published' ? 'Опубликована' : 'Черновик'}
+                  </span>
+                </div>
+
+                {item.preview && <p className="admin-news-preview-text">{item.preview}</p>}
+
+                <div className="admin-news-meta">
+                  {item.authorId?._id ? (
+                    <Link className="admin-news-author" to={`/users/${item.authorId._id}`} title="Открыть профиль автора">
+                      <UserAvatar user={item.authorId} size="small" />
+                      <span>{item.authorId.name || 'Автор'}</span>
+                    </Link>
+                  ) : (
+                    <span className="admin-news-author admin-muted-author">Автор не указан</span>
+                  )}
+                  <span>{item.categoryId?.name || 'Без категории'}</span>
+                  <span>{new Date(item.publishedAt || item.createdAt).toLocaleDateString('ru-RU')}</span>
+                  <span><Eye size={13} /> {item.views || 0}</span>
+                  <span><MessageCircle size={13} /> {item.commentsCount || 0}</span>
+                </div>
+
+                <details className="admin-news-details">
+                  <summary>Посмотреть содержание</summary>
+                  <div className="admin-news-details-body">
+                    {item.tags?.length > 0 && <p><strong>Теги:</strong> {item.tags.join(', ')}</p>}
+                    {item.content && <p className="admin-news-content">{item.content}</p>}
+                    {item.status === 'published' && item.slug && <Link to={`/news/${item.slug}`} className="admin-inline-link">Перейти к статье <ArrowUpRight size={14} /></Link>}
+                  </div>
+                </details>
+              </div>
+
+              <div className="row-actions admin-news-actions">
                 <button className="secondary-button" onClick={() => startEdit(item)}>
                   Изменить
                 </button>
@@ -296,11 +378,11 @@ export default function Admin() {
                     Удалить
                   </button>}
               </div>
-            </div>)}
+            </article>)}
           {!filteredNews.length && <div className="empty-state">Новости не найдены.</div>}
         </div>}
 
-      {tab === 'create' && <form className="editor-form" onSubmit={saveNews}>
+      {tab === 'create' && canManageNews && <form className="editor-form" onSubmit={saveNews}>
           <h2>{editingId ? 'Редактирование новости' : 'Новая публикация'}</h2>
 
           <label>
@@ -359,22 +441,36 @@ export default function Admin() {
 
       {tab === 'categories' && isAdmin && <CategoryManager categories={categories} reload={load} />}
 
-      {tab === 'users' && isAdmin && <div className="admin-table">
-          {filteredUsers.map(item => <div className="admin-row" key={item._id}>
-              <div>
-                <strong>{item.name} · {item.email}</strong>
-                <small>{item.role} · {item.status}</small>
+      {tab === 'users' && isAdmin && <div className="admin-table admin-users-table">
+          {filteredUsers.map(item => <article className="admin-user-row" key={item._id}>
+              <Link className="admin-user-profile-link" to={`/users/${item._id}`} title="Открыть профиль пользователя">
+                <UserAvatar user={item} size="medium" />
+                <span className="admin-user-primary">
+                  <strong>{item.name}</strong>
+                  <small>{item.email}</small>
+                  <span className="admin-user-open-profile">Открыть профиль <ArrowUpRight size={13} /></span>
+                </span>
+              </Link>
+
+              <div className="admin-user-meta">
+                <span className="admin-user-role">{roleLabels[item.role] || item.role}</span>
+                <span className={`admin-user-status ${item.status === 'active' ? 'is-active' : 'is-blocked'}`}>
+                  {item.status === 'active' ? 'Активен' : 'Заблокирован'}
+                </span>
+                {item.createdAt && <small><CalendarDays size={13} /> Регистрация: {new Date(item.createdAt).toLocaleDateString('ru-RU')}</small>}
               </div>
-              <div className="row-actions">
+
+              <div className="row-actions admin-user-actions">
                 <select
                   value={item.role}
                   disabled={item._id === user._id}
                   title={item._id === user._id ? 'Нельзя менять собственную роль' : 'Изменить роль'}
                   onChange={event => updateUser(item._id, { role: event.target.value })}
                 >
-                  <option value="user">user</option>
-                  <option value="editor">editor</option>
-                  <option value="admin">admin</option>
+                  <option value="user">Пользователь</option>
+                  <option value="editor">Редактор</option>
+                  <option value="moderator">Модератор</option>
+                  <option value="admin">Администратор</option>
                 </select>
                 <button
                   className="secondary-button"
@@ -387,20 +483,50 @@ export default function Admin() {
                   {item._id === user._id ? 'Ваш аккаунт' : item.status === 'active' ? 'Заблокировать' : 'Разблокировать'}
                 </button>
               </div>
-            </div>)}
+            </article>)}
           {!filteredUsers.length && <div className="empty-state">Пользователи не найдены.</div>}
         </div>}
 
-      {tab === 'comments' && isAdmin && <div className="admin-table">
-          {filteredComments.map(comment => <div className="admin-row" key={comment._id}>
-              <div>
-                <strong>{comment.userId?.name || 'Пользователь'} · {comment.newsId?.title || 'Новость удалена'}</strong>
-                <small>
-                  {comment.status === 'hidden' ? 'Скрыт модератором · ' : 'Виден · '}
-                  {comment.text}
-                </small>
+      {tab === 'comments' && canModerateComments && <div className="admin-table admin-comments-table">
+          {filteredComments.map(comment => <article className="admin-comment-row" key={comment._id}>
+              <div className="admin-comment-main">
+                <div className="admin-comment-meta">
+                  {comment.userId?._id ? (
+                    <Link className="admin-comment-author" to={`/users/${comment.userId._id}`} title="Открыть профиль пользователя">
+                      <UserAvatar user={comment.userId} size="small" />
+                      <span>{comment.userId.name || 'Пользователь'}</span>
+                    </Link>
+                  ) : (
+                    <span className="admin-comment-author admin-comment-author-muted">
+                      <UserAvatar user={{ name: 'Пользователь' }} size="small" />
+                      <span>Пользователь удалён</span>
+                    </span>
+                  )}
+                  <span className={`admin-comment-status ${comment.status === 'hidden' ? 'is-hidden' : 'is-visible'}`}>
+                    {comment.status === 'hidden' ? 'Скрыт' : 'Виден'}
+                  </span>
+                  {comment.createdAt && <time dateTime={comment.createdAt} className="admin-comment-date">
+                    {new Date(comment.createdAt).toLocaleString('ru-RU')}
+                  </time>}
+                </div>
+
+                <div className="admin-comment-article">
+                  <span>Статья:</span>
+                  {comment.newsId?.slug ? (
+                    <Link to={`/news/${comment.newsId.slug}`} title="Открыть статью">
+                      <Newspaper size={14} />
+                      <span>{comment.newsId.title || 'Открыть публикацию'}</span>
+                      <ArrowUpRight size={13} />
+                    </Link>
+                  ) : (
+                    <span className="admin-comment-deleted-news">{comment.newsId?.title || 'Новость удалена'}</span>
+                  )}
+                </div>
+
+                <p className="admin-comment-text">{comment.text}</p>
               </div>
-              <div className="row-actions">
+
+              <div className="row-actions admin-comment-actions">
                 <button
                   className="secondary-button"
                   onClick={() => moderateComment(comment._id, comment.status === 'hidden' ? 'visible' : 'hidden')}
@@ -411,7 +537,7 @@ export default function Admin() {
                   Удалить
                 </button>
               </div>
-            </div>)}
+            </article>)}
           {!filteredComments.length && <div className="empty-state">Комментарии не найдены.</div>}
         </div>}
     </main>;

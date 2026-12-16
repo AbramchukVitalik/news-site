@@ -21,7 +21,7 @@ const schema = new mongoose.Schema({
   },
   role: {
     type: String,
-    enum: ['user', 'admin', 'editor'],
+    enum: ['user', 'admin', 'editor', 'moderator'],
     default: 'user'
   },
   avatar: {

@@ -7,7 +7,7 @@ export async function listComments(req, res) {
   const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 10));
   const filter = {
     newsId: req.params.newsId,
-    ...(req.user?.role === 'admin' ? {} : { status: 'visible' })
+    ...(['admin', 'moderator'].includes(req.user?.role) ? {} : { status: 'visible' })
   };
 
   const [items, total] = await Promise.all([
@@ -101,9 +101,9 @@ export async function deleteComment(req, res) {
   }
 
   const isOwner = String(item.userId) === String(req.user._id);
-  const isAdmin = req.user.role === 'admin';
+  const canModerate = ['admin', 'moderator'].includes(req.user.role);
 
-  if (!isOwner && !isAdmin) {
+  if (!isOwner && !canModerate) {
     return res.status(403).json({ message: 'Нельзя удалить чужой комментарий' });
   }
 
@@ -158,7 +158,7 @@ export async function moderateComment(req, res) {
 
 export async function adminComments(req, res) {
   const items = await Comment.find()
-    .populate('userId', 'name email avatar')
+    .populate('userId', 'name avatar role')
     .populate('newsId', 'title slug')
     .sort({ createdAt: -1 })
     .limit(500)

@@ -139,8 +139,8 @@ export default function Header() {
               {user.avatar ? <img className="header-avatar" src={user.avatar} alt="" /> : <UserRound size={18} />}
               <span>{user.name}</span>
             </Link>
-            {['admin', 'editor'].includes(user.role) && <Link to="/admin" className="admin-link">
-                {user.role === 'admin' ? 'Админ' : 'Редакция'}
+            {['admin', 'editor', 'moderator'].includes(user.role) && <Link to="/admin" className="admin-link">
+                {user.role === 'admin' ? 'Админ' : user.role === 'moderator' ? 'Модерация' : 'Редакция'}
               </Link>}
             <button className="icon-button" onClick={logout} title="Выйти" aria-label="Выйти">
               <LogOut size={17} />

@@ -335,7 +335,9 @@ export default function NewsDetail() {
             <div className="comments-list">
               {comments.map(comment => {
                 const isOwner = user?._id === comment.userId?._id;
+                const canModerate = ['admin', 'moderator'].includes(user?.role);
                 const canManage = isOwner || user?.role === 'admin';
+                const canDelete = canManage || canModerate;
                 const isEditing = editingId === comment._id;
                 const commenter = comment.userId;
 
@@ -361,9 +363,9 @@ export default function NewsDetail() {
                         {comment.status === 'hidden' && <span className="comment-hidden-label">Скрыт модератором</span>}
                       </div>
 
-                      {(canManage || (user?.role === 'admin')) && !isEditing && (
+                      {(canManage || canModerate) && !isEditing && (
                         <div className="comment-tools">
-                          {user?.role === 'admin' && (
+                          {canModerate && (
                             <button
                               className="comment-icon-button"
                               onClick={() => moderateComment(comment._id, comment.status === 'hidden' ? 'visible' : 'hidden')}
@@ -374,8 +376,7 @@ export default function NewsDetail() {
                             </button>
                           )}
                           {canManage && (
-                            <>
-                              <button
+                            <button
                                 className="comment-icon-button"
                                 onClick={() => startEditing(comment)}
                                 title="Редактировать комментарий"
@@ -383,6 +384,8 @@ export default function NewsDetail() {
                               >
                                 <Pencil size={16} />
                               </button>
+                          )}
+                          {canDelete && (
                               <button
                                 className="comment-icon-button comment-delete"
                                 onClick={() => removeComment(comment._id)}
@@ -391,7 +394,6 @@ export default function NewsDetail() {
                               >
                                 <Trash2 size={16} />
                               </button>
-                            </>
                           )}
                         </div>
                       )}

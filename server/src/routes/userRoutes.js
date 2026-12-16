@@ -2,7 +2,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import crypto from 'node:crypto';
 import { body } from 'express-validator';
-import { adminUsers, favorites, history, me, myComments, publicProfile, updateMe, updateMyEmail, updateMyPassword, updateUser } from '../controllers/userController.js';
+import { adminUserDetails, adminUsers, favorites, history, me, myComments, publicProfile, updateMe, updateMyEmail, updateMyPassword, updateUser } from '../controllers/userController.js';
 import { protect, authorize } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 
@@ -53,6 +53,8 @@ router.get('/me/history', protect, history);
 router.get('/me/comments', protect, myComments);
 
 router.get('/admin/all', protect, authorize('admin'), adminUsers);
+
+router.get('/admin/:id', protect, authorize('admin'), adminUserDetails);
 
 router.patch('/admin/:id', protect, authorize('admin'), updateUser);
 

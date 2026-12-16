@@ -3,15 +3,19 @@ import { Link, useParams } from 'react-router-dom';
 import { CalendarDays, MessageCircle, Newspaper, UserRound } from 'lucide-react';
 import { api } from '../services/api';
 import NewsList from '../components/NewsList';
+import { useAuth } from '../context/AuthContext';
 
 function roleLabel(role) {
   if (role === 'admin') return 'Администратор';
   if (role === 'editor') return 'Редактор';
+  if (role === 'moderator') return 'Модератор';
   return 'Пользователь';
 }
 
 export default function PublicProfile() {
   const { id } = useParams();
+  const { user: currentUser } = useAuth();
+  const isAdmin = currentUser?.role === 'admin';
   const [profile, setProfile] = useState(null);
   const [recentNews, setRecentNews] = useState([]);
   const [error, setError] = useState('');
@@ -22,7 +26,7 @@ export default function PublicProfile() {
     setProfile(null);
     setError('');
 
-    api.get(`/users/${id}`)
+    api.get(isAdmin ? `/users/admin/${id}` : `/users/${id}`)
       .then(({ data }) => {
         if (!active) return;
         setProfile(data.user);
@@ -37,7 +41,7 @@ export default function PublicProfile() {
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, isAdmin]);
 
   if (error) {
     return (
@@ -56,7 +60,10 @@ export default function PublicProfile() {
 
   return (
     <main className="container public-profile-page">
-      <Link className="back-link" to="/">← Все новости</Link>
+      <div className="public-profile-navigation">
+        <Link className="back-link" to="/">← Все новости</Link>
+        {isAdmin && <Link className="back-link" to="/admin">← Панель администратора</Link>}
+      </div>
 
       <section className="public-profile-card">
         <div className="public-profile-avatar">
@@ -70,6 +77,10 @@ export default function PublicProfile() {
           <span className="eyebrow">ПРОФИЛЬ УЧАСТНИКА</span>
           <h1>{profile.name}</h1>
           <p>{roleLabel(profile.role)}</p>
+          {isAdmin && <div className="admin-profile-extra">
+            {profile.email && <span>Email: {profile.email}</span>}
+            {profile.status && <span className={`admin-user-status ${profile.status === 'active' ? 'is-active' : 'is-blocked'}`}>{profile.status === 'active' ? 'Аккаунт активен' : 'Аккаунт заблокирован'}</span>}
+          </div>}
           <span className="public-profile-date">
             <CalendarDays size={15} />
             На портале с {new Date(profile.createdAt).toLocaleDateString('ru-RU')}
@@ -85,8 +96,8 @@ export default function PublicProfile() {
         </div>
         <div>
           <MessageCircle size={19} />
-          <strong>{profile.visibleCommentsCount}</strong>
-          <span>Комментариев</span>
+          <strong>{isAdmin ? (profile.totalCommentsCount ?? profile.visibleCommentsCount) : profile.visibleCommentsCount}</strong>
+          <span>{isAdmin ? 'Всего комментариев' : 'Комментариев'}</span>
         </div>
         <div>
           <UserRound size={19} />
