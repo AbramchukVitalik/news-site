@@ -1,0 +1,285 @@
+openapi: 3.0.3
+info:
+  title: News Portal API
+  version: 1.0.0
+  description: REST API учебного новостного портала
+servers:
+- url: http://localhost:5000/api
+paths:
+  /health:
+    get:
+      summary: Проверка доступности API
+      responses:
+        '200':
+          description: API работает
+  /news:
+    get:
+      summary: Список опубликованных новостей
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+          default: 1
+      - in: query
+        name: q
+        schema:
+          type: string
+      - in: query
+        name: sort
+        schema:
+          type: string
+          enum:
+          - new
+          - popular
+          - views
+      - in: query
+        name: fromDate
+        description: Начало диапазона публикации (включительно), формат YYYY-MM-DD
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: toDate
+        description: Конец диапазона публикации (включительно), формат YYYY-MM-DD
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: timezoneOffset
+        description: Смещение часового пояса браузера в минутах (Date.getTimezoneOffset)
+        schema:
+          type: integer
+          minimum: -840
+          maximum: 840
+      responses:
+        '200':
+          description: Список новостей
+      description: Поддерживает поиск по заголовку, анонсу, тексту, тегам и названию
+        категории.
+  /news/{slug}:
+    get:
+      summary: Получить публикацию и засчитать уникальный просмотр
+      description: Для гостя X-Pulse-Viewer передаёт стабильный идентификатор браузера; если он отсутствует, используется HttpOnly cookie. Аккаунт учитывается один раз на статью за UTC-день.
+      parameters:
+      - in: path
+        name: slug
+        required: true
+        schema:
+          type: string
+      - in: header
+        name: X-Pulse-Viewer
+        required: false
+        description: UUID гостевого браузера; необязателен при наличии cookie
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Публикация с актуальным числом просмотров
+        '404':
+          description: Публикация не найдена
+  /news/popular:
+    get:
+      summary: Популярные новости (Redis cache)
+      responses:
+        '200':
+          description: Популярные новости
+  /news/discussed:
+    get:
+      summary: Новости с активными обсуждениями за последние 7 дней
+      responses:
+        '200':
+          description: Публикации, отсортированные по числу видимых комментариев за неделю
+  /news/{slug}/related:
+    get:
+      summary: Похожие публикации
+      parameters:
+      - in: path
+        name: slug
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Похожие новости по категории, тегам и автору
+  /comments/news/{newsId}:
+    get:
+      summary: Комментарии к публикации с пагинацией
+      parameters:
+      - in: path
+        name: newsId
+        required: true
+        schema:
+          type: string
+      - in: query
+        name: page
+        schema:
+          type: integer
+          default: 1
+      - in: query
+        name: limit
+        schema:
+          type: integer
+          default: 10
+      responses:
+        '200':
+          description: Страница комментариев с общим количеством и числом страниц
+  /comments/{id}/moderation:
+    patch:
+      summary: Скрыть или восстановить комментарий (администратор)
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              properties:
+                status:
+                  type: string
+                  enum: [visible, hidden]
+      responses:
+        '200':
+          description: Статус модерации изменён
+        '403':
+          description: Недостаточно прав
+  /users/me/email:
+    patch:
+      summary: Изменить email с подтверждением текущего пароля
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, currentPassword]
+              properties:
+                email:
+                  type: string
+                  format: email
+                currentPassword:
+                  type: string
+      responses:
+        '200':
+          description: Email изменён
+        '409':
+          description: Email уже используется
+  /users/{id}:
+    get:
+      summary: Публичная информация о пользователе
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Профиль, статистика комментариев и последние публикации
+        '404':
+          description: Пользователь не найден
+  /auth/register:
+    post:
+      summary: Регистрация пользователя
+      responses:
+        '201':
+          description: Пользователь создан
+  /auth/login:
+    post:
+      summary: Авторизация пользователя
+      responses:
+        '200':
+          description: Пользователь авторизован
+  /auth/forgot-password:
+    post:
+      summary: Запросить письмо для восстановления пароля
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+      responses:
+        '200':
+          description: Универсальный ответ без раскрытия существования аккаунта
+        '503':
+          description: SMTP не настроен
+  /auth/reset-password:
+    post:
+      summary: Установить новый пароль по одноразовой ссылке
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password]
+              properties:
+                token:
+                  type: string
+                  minLength: 64
+                  maxLength: 64
+                password:
+                  type: string
+                  minLength: 8
+                  maxLength: 100
+      responses:
+        '200':
+          description: Пароль изменён, прежний refresh-токен отозван
+        '400':
+          description: Токен недействителен или истёк
+  /comments/{id}:
+    patch:
+      summary: Редактирование комментария владельцем или администратором
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - text
+              properties:
+                text:
+                  type: string
+                  maxLength: 2000
+      responses:
+        '200':
+          description: Комментарий обновлён
+        '403':
+          description: Нет прав на редактирование
+  /analytics/visit:
+    post:
+      summary: Зафиксировать посещение страницы авторизованным аккаунтом
+      description: Требуется access-токен. Один аккаунт учитывается один раз за день независимо от числа устройств и браузеров. Анонимные посещения не записываются.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                path:
+                  type: string
+                  maxLength: 300
+      responses:
+        '204':
+          description: Посещение зарегистрировано
